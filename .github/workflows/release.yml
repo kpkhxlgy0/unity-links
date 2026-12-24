@@ -12,32 +12,37 @@ concurrency:
   group: release-${{ inputs.version }}
   cancel-in-progress: false
 
+permissions: {}
+
+env:
+  RELEASE_VERSION: ${{ inputs.version }}
+
 jobs:
-  release:
+  validate:
     runs-on: windows-latest
     permissions:
-      contents: write
-    env:
-      RELEASE_VERSION: ${{ inputs.version }}
+      contents: read
     steps:
+      - name: Require master
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -cne "refs/heads/master") {
+            throw "Release workflow must run from master."
+          }
+
       - name: Check out unity-links
         uses: actions/checkout@v6
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           submodules: recursive
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version: "24"
           package-manager-cache: false
-
-      - name: Require master
-        shell: pwsh
-        run: |
-          if ("${{ github.ref }}" -ne "refs/heads/master") {
-            throw "Release workflow must run from master."
-          }
 
       - name: Validate release metadata
         shell: pwsh
@@ -65,11 +70,20 @@ jobs:
         shell: pwsh
         run: git diff --check
 
-      - name: Check out pinned Codex++
+      - name: Resolve latest stable Codex++
+        id: codex-plusplus-release
+        shell: pwsh
+        run: |
+          Import-Module ./scripts/release/CodexPlusPlusRelease.psm1
+          $release = Get-CodexPlusPlusLatestRelease
+          "commit=$($release.Commit)" >> $env:GITHUB_OUTPUT
+          Write-Host "Validating with Codex++ $($release.Version) at $($release.Commit)."
+
+      - name: Check out latest stable Codex++
         uses: actions/checkout@v6
         with:
           repository: kpkhxlgy0/codex-plusplus
-          ref: 6dab66610bd2702c8e7ecb1c12773e2844f61070
+          ref: ${{ steps.codex-plusplus-release.outputs.commit }}
           path: .release-tools/codex-plusplus
           persist-credentials: false
 
@@ -123,7 +137,8 @@ jobs:
           {
               $path = $component.Path
               $tag = "v$($component.Version)"
-              git -C $path fetch --tags origin
+              # 检出后不保留凭据，仅本次读取公开标签时将子模块的 SSH 地址转成 HTTPS。
+              git -C $path -c 'url.https://github.com/.insteadOf=git@github.com:' fetch --tags origin
               $existing = git -C $path tag --list $tag
               if (!$existing)
               {
@@ -136,6 +151,19 @@ jobs:
                   throw "$path is pinned at $head instead of $tagCommit for $tag."
               }
           }
+
+  release:
+    needs: validate
+    if: github.ref == 'refs/heads/master'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out validated unity-links commit
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
 
       - name: Create or reuse release tag
         shell: pwsh

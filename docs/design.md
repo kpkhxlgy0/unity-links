@@ -231,13 +231,11 @@ Automated Unity test suites and battle regression tests are outside this task un
 
 ## Installation Model
 
-Installation and maintenance consists of:
-
-1. Use `Install-CodexPlusPlus.ps1` to install or preserve the compatible runtime, maintain the latest
-   version-specific mirror, CMD shim, and Start Menu shortcut, and clean selected old mirrors. It never reads or
-   modifies a tweak junction and never reloads tweaks.
-2. After the first Install, use `Inject-CodexPlusPlus.ps1` to maintain only the exact `codex-tweak` junction below
-   `%APPDATA%\codex-plusplus\tweaks`. Use `Uninject-CodexPlusPlus.ps1` to inspect or remove only that junction.
+1. Download or check out the [latest stable Codex++ release](https://github.com/kpkhxlgy0/codex-plusplus/releases/latest)
+   and run `pwsh -NoProfile -File .\install.ps1` from the Codex++ source root.
+2. Return to the Unity Links repository root. Use `Inject-CodexPlusPlus.ps1` to point
+   `%APPDATA%\codex-plusplus\tweaks\com.kpk.unity-asset-links` at `codex-tweak`. Use `Uninject-CodexPlusPlus.ps1`
+   to inspect or remove that junction.
 3. Install Claude++ through its own release `install.ps1`; use `Inject-ClaudePlusPlus.ps1` and
    `Uninject-ClaudePlusPlus.ps1` only for the exact `claude-tweak` junction below `%APPDATA%\claude-plusplus\tweaks`.
    These scripts do not install Claude++, control Claude processes, or modify the Codex junction.
@@ -250,18 +248,9 @@ The scripts derive their source paths from their own repository location and do 
 Because both the tweak junction and Unity package dependency reference this repository, moving it requires rerunning
 the injection script and the Unity installer for every affected project.
 
-Unity Links and Unreal Links independently implement the same global-maintenance contract because they share one
-per-user Codex++ mirror. Every global entry acquires
-`Local\CodexPlusPlus.EditorLinks.Maintenance.v1`; a busy lock or failed `Win32_Process` query blocks writes with exit
-code `2`. Process discovery is repeated immediately before an ASAR-changing Codex++ command. Current latest mirror
-plus injection drift routes `repair --force --app` to `MirrorAppRoot`. A new, stale, missing, or incomplete latest
-mirror routes rebuilding to `OfficialAppRoot`, and only after a reliable check proves that no Codex process is
-running. Completeness requires the mirror root, `resources/app.asar`, and the manifest-derived desktop executable.
-A failed mutation rereads `state.json`, `codexplusplus status`, and mirror completeness while the lock is still held;
-the observed state is reported without assuming that the command exit code describes the final filesystem state. A
-failed direct mirror repair never falls back to the official Appx in the same run. Launcher-only maintenance may
-proceed while the current patched mirror runs when the initial process query succeeded. The watcher remains disabled.
-Tweak junction injection is a separate command and its state never affects Install maintenance or blocking.
+Codex++ owns runtime repair, Store launchers, and cleanup of unused older Store mirrors. After a Codex Desktop update,
+close the app and run `codexplusplus repair`. For Store installations, use the `Codex++` Start menu shortcut to launch
+the managed mirror. See the [Codex++ Windows Store documentation](https://github.com/kpkhxlgy0/codex-plusplus#where-files-live).
 
 ## Explicit Non-Goals
 
